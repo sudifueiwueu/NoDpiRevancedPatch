@@ -1,0 +1,53 @@
+package app.revanced.patches.nodpi
+
+import android.content.Context
+import android.content.SharedPreferences
+
+enum class BypassMode {
+    SNI_DISORDER,  // Вариант 1: нарезка по 2 байта + TTL=1
+    SNI_ONLY,      // Вариант 2: нарезка по 2 байта без TTL
+    BYTE_SPLIT,    // Вариант 3: нарезка по 1 байту (по умолчанию)
+    DIRECT         // Вариант 4: без обхода
+}
+
+object NoDpiManager {
+    private const val PREFS_NAME = "nodpi_settings"
+    private const val KEY_MODE = "bypass_mode"
+    private var isRunning = false
+    
+    fun getMode(context: Context): BypassMode {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val modeInt = prefs.getInt(KEY_MODE, BypassMode.BYTE_SPLIT.ordinal)
+        return BypassMode.values()[modeInt]
+    }
+    
+    fun setMode(context: Context, mode: BypassMode) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit().putInt(KEY_MODE, mode.ordinal).apply()
+        
+        // Перезапускаем прокси с новым режимом
+        if (isRunning) {
+            ProxyManager.stop(context)
+            ProxyManager.start(context, mode)
+        }
+    }
+    
+    fun start(context: Context) {
+        if (isRunning) return
+        
+        val mode = getMode(context)
+        if (mode == BypassMode.DIRECT) return
+        
+        ProxyManager.start(context, mode)
+        isRunning = true
+    }
+    
+    fun stop(context: Context) {
+        if (!isRunning) return
+        
+        ProxyManager.stop(context)
+        isRunning = false
+    }
+    
+    fun isRunning(): Boolean = isRunning
+}
